@@ -1,0 +1,24 @@
+# Yerel ayarlar ve sırlar
+dbconfig*.json
+!dbconfig.example.json
+.env
+.env.*
+*.local.json
+*.pem
+*.p12
+*vpn*.pdf
+*VPN*.pdf
+*.sql.gz
+*.bak
+*.pfx
+*.key
+# Visual Studio
+.vs/
+*.user
+*.suo
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.pubxml
+*.zip
+*.log
