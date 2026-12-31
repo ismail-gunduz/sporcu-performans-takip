@@ -1,440 +1,305 @@
 using SporcuTakip.BLL;
 using SporcuTakip.Entities;
+using static SporcuTakip.UI.AntrenmanArayuzu;
 
 namespace SporcuTakip.UI;
 
 public partial class AntrenmanPlanlamaForm : Form
 {
     private readonly AntrenmanOturumuService _service = new();
-    private int? _seciliOturumId;
+    private AntrenmanOturumu? _seciliOturum;
+    private bool _yukleniyor;
 
-    private ComboBox cmbSporcu = null!;
-    private ComboBox cmbAntrenor = null!;
-    private ComboBox cmbProgram = null!;
-    private ComboBox cmbTur = null!;
-    private DateTimePicker dtpTarih = null!;
-    private DateTimePicker dtpBaslangic = null!;
-    private DateTimePicker dtpBitis = null!;
-    private ComboBox cmbDurum = null!;
-    private Button btnPlanla = null!;
-    private Button btnGuncelle = null!;
-    private Button btnTemizle = null!;
+    private readonly ComboBox cmbSporcu = ListeKutusu();
+    private readonly ComboBox cmbAntrenor = ListeKutusu();
+    private readonly ComboBox cmbProgram = ListeKutusu();
+    private readonly ComboBox cmbTur = ListeKutusu();
+    private readonly DateTimePicker dtpTarih = new() { Format = DateTimePickerFormat.Short };
+    private readonly DateTimePicker dtpBaslangic = SaatKutusu();
+    private readonly DateTimePicker dtpBitis = SaatKutusu();
+    private readonly Button btnKaydet = Dugme("Oturum planla", true);
+    private readonly Button btnTamamla = Dugme("Tamamla");
+    private readonly Button btnIptal = Dugme("İptal et");
+    private readonly Button btnTemizle = Dugme("Temizle / Yenile");
 
-    private ComboBox cmbFiltreSporcu = null!;
-    private DateTimePicker dtpFiltreTarih = null!;
-    private Button btnFiltrele = null!;
-    private Button btnFiltreTemizle = null!;
-
-    private DataGridView dgvOturumlar = null!;
-
-    private sealed class SecimOgesi
+    private readonly ComboBox cmbFiltreSporcu = ListeKutusu();
+    private readonly DateTimePicker dtpFiltreTarih = new()
     {
-        public int? Id { get; set; }
-        public string Ad { get; set; } = string.Empty;
-    }
+        Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false
+    };
+    private readonly DataGridView dgvOturumlar = Tablo();
+    private readonly Label lblBaslik = Etiket("Yeni oturum", 13, true);
+    private readonly Label lblSayac = Etiket("", 11, true);
+    private readonly Label lblMesaj = Etiket("");
+    private readonly TableLayoutPanel alanlar = Duzen(new[] { -30, -27, -21, -22 }, new[] { 60, 60 });
+
+    private sealed record SecimOgesi(int? Id, string Ad, bool Pasif = false);
 
     public AntrenmanPlanlamaForm()
     {
+        SuspendLayout();
         InitializeComponent();
         ArayuzuOlustur();
-        Load += AntrenmanPlanlamaForm_Load;
+        ResumeLayout(true);
+        Load += (_, _) => VerileriYukle("Oturum planlamak için sporcu ve antrenör seç. Program seçimi isteğe bağlı.");
     }
+
+    private static DateTimePicker SaatKutusu() => new()
+    {
+        Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true
+    };
 
     private void ArayuzuOlustur()
     {
-        Controls.Clear();
+        var ekran = Duzen(new[] { -100 }, new[] { 62, 202, 70, -100, 42 });
+        btnTemizle.BackColor = Nane;
+        btnTemizle.ForeColor = Yesil;
+        ekran.Controls.Add(UstBant("Antrenman oturumları", btnTemizle), 0, 0);
 
-        Text = "Antrenman Oturumu Planlama";
-        Size = new Size(1050, 665);
-        StartPosition = FormStartPosition.CenterScreen;
-        BackColor = Color.FromArgb(245, 247, 250);
-        Font = new Font("Segoe UI", 9.5F);
+        var editor = Duzen(new[] { -100 }, new[] { 49, -100 });
+        editor.BackColor = Color.White;
+        editor.Margin = new Padding(18, 14, 18, 0);
+        editor.Padding = new Padding(12, 6, 12, 6);
+        var islemler = Duzen(new[] { -100, 118, 116, 194 }, new[] { -100 });
+        islemler.Margin = new Padding(0, 0, 0, 6);
+        lblBaslik.Margin = new Padding(4, 0, 0, 0);
+        islemler.Controls.Add(lblBaslik, 0, 0);
+        btnIptal.ForeColor = Color.Firebrick;
+        islemler.Controls.Add(btnIptal, 1, 0);
+        islemler.Controls.Add(btnTamamla, 2, 0);
+        islemler.Controls.Add(btnKaydet, 3, 0);
+        editor.Controls.Add(islemler, 0, 0);
 
-        var pnlUst = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 55,
-            BackColor = Color.FromArgb(24, 48, 89),
-            Padding = new Padding(16, 0, 16, 0)
-        };
-
-        var lblBaslik = new Label
-        {
-            Text = "Antrenman Oturumu Planlama ve Takip",
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 13F, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(16, 14)
-        };
-        pnlUst.Controls.Add(lblBaslik);
-
-        var grpForm = new GroupBox
-        {
-            Text = "Oturum Bilgileri",
-            Location = new Point(16, 68),
-            Size = new Size(1000, 185),
-            BackColor = Color.White
-        };
-
-        // 1. Satır
-        grpForm.Controls.Add(new Label { Text = "Sporcu:", Location = new Point(18, 32), AutoSize = true });
-        cmbSporcu = new ComboBox { Location = new Point(115, 28), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
-        grpForm.Controls.Add(cmbSporcu);
-
-        grpForm.Controls.Add(new Label { Text = "Antrenör:", Location = new Point(340, 32), AutoSize = true });
-        cmbAntrenor = new ComboBox { Location = new Point(425, 28), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
-        grpForm.Controls.Add(cmbAntrenor);
-
-        grpForm.Controls.Add(new Label { Text = "Program:", Location = new Point(650, 32), AutoSize = true });
-        cmbProgram = new ComboBox { Location = new Point(730, 28), Width = 245, DropDownStyle = ComboBoxStyle.DropDownList };
-        grpForm.Controls.Add(cmbProgram);
-
-        // 2. Satır
-        grpForm.Controls.Add(new Label { Text = "Tür:", Location = new Point(18, 76), AutoSize = true });
-        cmbTur = new ComboBox { Location = new Point(115, 72), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
         cmbTur.Items.AddRange(new object[] { "Kardiyo", "Kuvvet" });
-        cmbTur.SelectedIndex = 0;
-        grpForm.Controls.Add(cmbTur);
+        alanlar.Controls.Add(Alan("Sporcu", cmbSporcu), 0, 0);
+        alanlar.Controls.Add(Alan("Antrenör", cmbAntrenor), 1, 0);
+        var program = Alan("Program (isteğe bağlı)", cmbProgram);
+        alanlar.Controls.Add(program, 2, 0);
+        alanlar.SetColumnSpan(program, 2);
+        alanlar.Controls.Add(Alan("Antrenman türü", cmbTur), 0, 1);
+        alanlar.Controls.Add(Alan("Tarih", dtpTarih), 1, 1);
+        alanlar.Controls.Add(Alan("Başlangıç", dtpBaslangic), 2, 1);
+        alanlar.Controls.Add(Alan("Bitiş", dtpBitis), 3, 1);
+        editor.Controls.Add(alanlar, 0, 1);
+        ekran.Controls.Add(editor, 0, 1);
 
-        grpForm.Controls.Add(new Label { Text = "Tarih:", Location = new Point(340, 76), AutoSize = true });
-        dtpTarih = new DateTimePicker { Location = new Point(425, 72), Width = 200, Format = DateTimePickerFormat.Short };
-        grpForm.Controls.Add(dtpTarih);
+        var filtre = Duzen(new[] { -40, -60, 62, 150, 98, 147 }, new[] { -100 });
+        filtre.Padding = new Padding(16, 8, 10, 8);
+        filtre.Margin = new Padding(18, 12, 18, 0);
+        filtre.BackColor = Color.White;
+        filtre.Controls.Add(lblSayac, 0, 0);
+        cmbFiltreSporcu.AccessibleName = "Sporcu filtresi";
+        dtpFiltreTarih.AccessibleName = "Tarih filtresi";
+        cmbFiltreSporcu.Anchor = dtpFiltreTarih.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        filtre.Controls.Add(cmbFiltreSporcu, 1, 0);
+        var tarih = Etiket("Tarih");
+        tarih.TextAlign = ContentAlignment.MiddleCenter;
+        filtre.Controls.Add(tarih, 2, 0);
+        filtre.Controls.Add(dtpFiltreTarih, 3, 0);
+        var filtrele = Dugme("Filtrele");
+        var tumu = Dugme("Tümünü göster");
+        filtre.Controls.Add(filtrele, 4, 0);
+        filtre.Controls.Add(tumu, 5, 0);
+        ekran.Controls.Add(filtre, 0, 2);
 
-        grpForm.Controls.Add(new Label { Text = "Durum:", Location = new Point(650, 76), AutoSize = true });
-        cmbDurum = new ComboBox { Location = new Point(730, 72), Width = 245, DropDownStyle = ComboBoxStyle.DropDownList };
-        cmbDurum.Items.AddRange(new object[] { "Planlandi", "Tamamlandi", "Iptal" });
-        cmbDurum.SelectedIndex = 0;
-        grpForm.Controls.Add(cmbDurum);
+        dgvOturumlar.Margin = new Padding(18, 0, 18, 0);
+        Sutun(dgvOturumlar, "Id", "No", 48);
+        Sutun(dgvOturumlar, "Tarih", "Tarih", 107, "dd.MM.yyyy");
+        Sutun(dgvOturumlar, "BaslangicSaati", "Başlangıç", 100, @"hh\:mm");
+        Sutun(dgvOturumlar, "BitisSaati", "Bitiş", 72, @"hh\:mm");
+        Sutun(dgvOturumlar, "SporcuAdi", "Sporcu", 130);
+        Sutun(dgvOturumlar, "AntrenorAdi", "Antrenör", 130);
+        Sutun(dgvOturumlar, "Tur", "Tür", 86);
+        Sutun(dgvOturumlar, "ProgramAdi", "Program", 155);
+        Sutun(dgvOturumlar, "Durum", "Durum", 114);
+        ekran.Controls.Add(dgvOturumlar, 0, 3);
+        lblMesaj.Margin = new Padding(22, 0, 14, 0);
+        ekran.Controls.Add(lblMesaj, 0, 4);
+        Controls.Add(ekran);
 
-        // 3. Satır (Saatler ve Butonlar)
-        grpForm.Controls.Add(new Label { Text = "Başlangıç:", Location = new Point(18, 122), AutoSize = true });
-        dtpBaslangic = new DateTimePicker
+        btnKaydet.Click += (_, _) => Kaydet();
+        btnTamamla.Click += (_, _) => OturumuKapat(iptal: false);
+        btnIptal.Click += (_, _) => OturumuKapat(iptal: true);
+        btnTemizle.Click += (_, _) => VerileriYukle("Form ve filtreler temizlendi. Listeler yenilendi.");
+        filtrele.Click += (_, _) => ListeyiYenile("Filtre uygulandı.");
+        tumu.Click += (_, _) => { FiltreleriTemizle(); ListeyiYenile("Tüm oturumlar listelendi."); };
+        dgvOturumlar.CurrentCellChanged += (_, _) => OturumSecildi();
+        dgvOturumlar.CellFormatting += (_, e) =>
         {
-            Location = new Point(115, 118),
-            Width = 95,
-            Format = DateTimePickerFormat.Custom,
-            CustomFormat = "HH:mm",
-            ShowUpDown = true,
-            Value = DateTime.Today.AddHours(10)
+            if (e.ColumnIndex < 0 || dgvOturumlar.Columns[e.ColumnIndex].Name != "Durum" || e.Value is not string durum) return;
+            e.Value = DurumAdi(durum);
+            e.CellStyle!.ForeColor = durum switch { "Tamamlandi" => Yesil, "Iptal" => Color.Firebrick, _ => Lacivert };
+            e.FormattingApplied = true;
         };
-        grpForm.Controls.Add(dtpBaslangic);
-
-        grpForm.Controls.Add(new Label { Text = "Bitiş:", Location = new Point(225, 122), AutoSize = true });
-        dtpBitis = new DateTimePicker
-        {
-            Location = new Point(265, 118),
-            Width = 95,
-            Format = DateTimePickerFormat.Custom,
-            CustomFormat = "HH:mm",
-            ShowUpDown = true,
-            Value = DateTime.Today.AddHours(11)
-        };
-        grpForm.Controls.Add(dtpBitis);
-
-        btnPlanla = new Button
-        {
-            Text = "Oturum Planla",
-            Location = new Point(425, 115),
-            Size = new Size(165, 36),
-            BackColor = Color.FromArgb(30, 126, 52),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
-        };
-        btnPlanla.Click += BtnPlanla_Click;
-        grpForm.Controls.Add(btnPlanla);
-
-        btnGuncelle = new Button
-        {
-            Text = "Oturumu Güncelle",
-            Enabled = false,
-            Location = new Point(605, 115),
-            Size = new Size(195, 36),
-            BackColor = Color.FromArgb(24, 48, 89),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
-        };
-        btnGuncelle.Click += BtnGuncelle_Click;
-        grpForm.Controls.Add(btnGuncelle);
-
-        btnTemizle = new Button
-        {
-            Text = "Temizle / Yenile",
-            Location = new Point(815, 115),
-            Size = new Size(160, 36),
-            BackColor = Color.FromArgb(108, 117, 125),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
-        };
-        btnTemizle.Click += (_, _) => FormuSifirla();
-        grpForm.Controls.Add(btnTemizle);
-
-        // Filtreleme Paneli
-        var pnlFiltre = new Panel
-        {
-            Location = new Point(16, 262),
-            Size = new Size(1000, 44),
-            BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
-        };
-
-        pnlFiltre.Controls.Add(new Label { Text = "Sporcu Filtre:", Location = new Point(14, 12), AutoSize = true });
-        cmbFiltreSporcu = new ComboBox
-        {
-            Location = new Point(108, 8),
-            Width = 210,
-            DropDownStyle = ComboBoxStyle.DropDownList
-        };
-        pnlFiltre.Controls.Add(cmbFiltreSporcu);
-
-        pnlFiltre.Controls.Add(new Label { Text = "Tarih Filtre:", Location = new Point(340, 12), AutoSize = true });
-        dtpFiltreTarih = new DateTimePicker
-        {
-            Location = new Point(420, 8),
-            Width = 145,
-            Format = DateTimePickerFormat.Short,
-            ShowCheckBox = true,
-            Checked = false
-        };
-        pnlFiltre.Controls.Add(dtpFiltreTarih);
-
-        btnFiltrele = new Button
-        {
-            Text = "Filtrele",
-            Location = new Point(580, 6),
-            Size = new Size(110, 30),
-            BackColor = Color.FromArgb(24, 48, 89),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
-        };
-        btnFiltrele.Click += (_, _) => ListeyiYenile();
-        pnlFiltre.Controls.Add(btnFiltrele);
-
-        btnFiltreTemizle = new Button
-        {
-            Text = "Tümünü Göster",
-            Location = new Point(700, 6),
-            Size = new Size(125, 30),
-            BackColor = Color.FromArgb(108, 117, 125),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
-        };
-        btnFiltreTemizle.Click += (_, _) =>
-        {
-            if (cmbFiltreSporcu.Items.Count > 0)
-                cmbFiltreSporcu.SelectedIndex = 0;
-            dtpFiltreTarih.Checked = false;
-            ListeyiYenile();
-        };
-        pnlFiltre.Controls.Add(btnFiltreTemizle);
-
-        dgvOturumlar = new DataGridView
-        {
-            Location = new Point(16, 314),
-            Size = new Size(1000, 295),
-            ReadOnly = true,
-            AllowUserToAddRows = false,
-            AllowUserToDeleteRows = false,
-            SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-            MultiSelect = false,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            BackgroundColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
-        };
-        dgvOturumlar.CellClick += DgvOturumlar_CellClick;
-
-        Controls.Add(pnlUst);
-        Controls.Add(grpForm);
-        Controls.Add(pnlFiltre);
-        Controls.Add(dgvOturumlar);
     }
 
-    private void AntrenmanPlanlamaForm_Load(object? sender, EventArgs e)
+    private static string DurumAdi(string durum) => durum switch
     {
-        VerileriYukle();
-    }
+        "Tamamlandi" => "Tamamlandı", "Iptal" => "İptal", "Planlandi" => "Planlandı", _ => durum
+    };
 
-    private void VerileriYukle()
+    private void VerileriYukle(string mesaj)
     {
         try
         {
-            var aktifSporcular = _service.AktifSporculariGetir();
-            var sporcular = aktifSporcular
-                .Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value })
-                .ToList();
-            cmbSporcu.DataSource = sporcular;
-            cmbSporcu.DisplayMember = nameof(SecimOgesi.Ad);
-            cmbSporcu.ValueMember = nameof(SecimOgesi.Id);
-
-            var filtreSporcular = new List<SecimOgesi>
+            var sporcular = _service.AktifSporculariGetir().Select(x => new SecimOgesi(x.Key, x.Value)).ToList();
+            var antrenorler = _service.AktifAntrenorleriGetir().Select(x => new SecimOgesi(x.Key, x.Value)).ToList();
+            var programlar = _service.AktifProgramlariGetir().Select(x => new SecimOgesi(x.Key, x.Value)).ToList();
+            foreach (var kutu in new[] { cmbSporcu, cmbFiltreSporcu, cmbAntrenor, cmbProgram })
             {
-                new() { Id = null, Ad = "Tüm Sporcular" }
-            };
-            filtreSporcular.AddRange(aktifSporcular.Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value }));
-            cmbFiltreSporcu.DataSource = filtreSporcular;
-            cmbFiltreSporcu.DisplayMember = nameof(SecimOgesi.Ad);
-            cmbFiltreSporcu.ValueMember = nameof(SecimOgesi.Id);
-
-            var antrenorler = _service.AktifAntrenorleriGetir()
-                .Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value })
-                .ToList();
-            cmbAntrenor.DataSource = antrenorler;
-            cmbAntrenor.DisplayMember = nameof(SecimOgesi.Ad);
-            cmbAntrenor.ValueMember = nameof(SecimOgesi.Id);
-
-            var programlar = _service.AktifProgramlariGetir()
-                .Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value })
-                .ToList();
-            cmbProgram.DataSource = programlar;
-            cmbProgram.DisplayMember = nameof(SecimOgesi.Ad);
-            cmbProgram.ValueMember = nameof(SecimOgesi.Id);
-
-            ListeyiYenile();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(HataMesaji.Acikla(ex), "Bağlantı / Veri Hatası",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
-    private void ListeyiYenile()
-    {
-        // Filtre değişince önceki satırın kimliğiyle güncelleme yapılmasın.
-        OturumSeciminiTemizle();
-        try
-        {
-            int? filtreSporcuId = (cmbFiltreSporcu.SelectedItem as SecimOgesi)?.Id;
-            DateTime? filtreTarih = dtpFiltreTarih.Checked ? dtpFiltreTarih.Value.Date : null;
-
-            var oturumlar = _service.Filtrele(filtreSporcuId, filtreTarih);
-            dgvOturumlar.DataSource = oturumlar;
-            dgvOturumlar.CurrentCell = null;
-            dgvOturumlar.ClearSelection();
-
-            if (dgvOturumlar.Columns["SporcuId"] != null) dgvOturumlar.Columns["SporcuId"]!.Visible = false;
-            if (dgvOturumlar.Columns["AntrenorId"] != null) dgvOturumlar.Columns["AntrenorId"]!.Visible = false;
-            if (dgvOturumlar.Columns["ProgramId"] != null) dgvOturumlar.Columns["ProgramId"]!.Visible = false;
-
-            if (dgvOturumlar.Columns["Id"] != null) dgvOturumlar.Columns["Id"]!.HeaderText = "No";
-            if (dgvOturumlar.Columns["SporcuAdi"] != null) dgvOturumlar.Columns["SporcuAdi"]!.HeaderText = "Sporcu";
-            if (dgvOturumlar.Columns["AntrenorAdi"] != null) dgvOturumlar.Columns["AntrenorAdi"]!.HeaderText = "Antrenör";
-            if (dgvOturumlar.Columns["ProgramAdi"] != null) dgvOturumlar.Columns["ProgramAdi"]!.HeaderText = "Program";
-            if (dgvOturumlar.Columns["Tur"] != null) dgvOturumlar.Columns["Tur"]!.HeaderText = "Tür";
-            if (dgvOturumlar.Columns["Tarih"] != null) dgvOturumlar.Columns["Tarih"]!.HeaderText = "Tarih";
-            if (dgvOturumlar.Columns["BaslangicSaati"] != null) dgvOturumlar.Columns["BaslangicSaati"]!.HeaderText = "Başlangıç";
-            if (dgvOturumlar.Columns["BitisSaati"] != null) dgvOturumlar.Columns["BitisSaati"]!.HeaderText = "Bitiş";
-            if (dgvOturumlar.Columns["Durum"] != null) dgvOturumlar.Columns["Durum"]!.HeaderText = "Durum";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(HataMesaji.Acikla(ex), "Listeleme Uyarısı",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
-    private AntrenmanOturumu FormdanOturumOlustur()
-    {
-        int sporcuId = (cmbSporcu.SelectedItem as SecimOgesi)?.Id ?? 0;
-        int antrenorId = (cmbAntrenor.SelectedItem as SecimOgesi)?.Id ?? 0;
-        if (cmbProgram.SelectedItem is not SecimOgesi program)
-            throw new InvalidOperationException("Geçerli bir program veya Programsız seçeneğini seçin.");
-
-        return new AntrenmanOturumu
-        {
-            Id = _seciliOturumId ?? 0,
-            SporcuId = sporcuId,
-            AntrenorId = antrenorId,
-            ProgramId = program.Id,
-            Tur = cmbTur.SelectedItem?.ToString() ?? "Kardiyo",
-            Tarih = dtpTarih.Value.Date,
-            BaslangicSaati = new TimeSpan(dtpBaslangic.Value.Hour, dtpBaslangic.Value.Minute, 0),
-            BitisSaati = new TimeSpan(dtpBitis.Value.Hour, dtpBitis.Value.Minute, 0),
-            Durum = cmbDurum.SelectedItem?.ToString() ?? "Planlandi"
-        };
-    }
-
-    private void BtnPlanla_Click(object? sender, EventArgs e)
-    {
-        try
-        {
-            var oturum = FormdanOturumOlustur();
-            _service.Ekle(oturum);
-            MessageBox.Show("Antrenman oturumu başarıyla planlandı.", "Bilgi",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-            FormuSifirla();
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(HataMesaji.Acikla(ex), "Planlama Uyarısı",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
-    private void BtnGuncelle_Click(object? sender, EventArgs e)
-    {
-        try
-        {
-            if (_seciliOturumId == null || dgvOturumlar.CurrentRow?.DataBoundItem is not AntrenmanOturumu satir
-                || satir.Id != _seciliOturumId)
-            {
-                MessageBox.Show("Lütfen önce alttaki tablodan güncellenecek bir oturum seçin.", "Uyarı",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                kutu.DisplayMember = nameof(SecimOgesi.Ad);
+                kutu.ValueMember = nameof(SecimOgesi.Id);
             }
-
-            var oturum = FormdanOturumOlustur();
-            _service.Guncelle(oturum);
-            MessageBox.Show("Antrenman oturumu güncellendi.", "Bilgi",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-            FormuSifirla();
+            cmbSporcu.DataSource = sporcular.Prepend(new SecimOgesi(null, "Sporcu seç")).ToList();
+            cmbFiltreSporcu.DataSource = sporcular.Prepend(new SecimOgesi(null, "Tüm sporcular")).ToList();
+            cmbAntrenor.DataSource = antrenorler.Prepend(new SecimOgesi(null, "Antrenör seç")).ToList();
+            cmbProgram.DataSource = programlar;
+            FiltreleriTemizle();
+            ListeyiYenile(mesaj);
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(HataMesaji.Acikla(ex), "Güncelleme Uyarısı",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
+        catch (Exception hata) { YuklemeHatasi(hata); }
     }
 
-    private void DgvOturumlar_CellClick(object? sender, DataGridViewCellEventArgs e)
+    private void FiltreleriTemizle()
     {
-        if (e.RowIndex < 0) return;
-
-        if (dgvOturumlar.Rows[e.RowIndex].DataBoundItem is AntrenmanOturumu secili)
-        {
-            _seciliOturumId = secili.Id;
-            cmbSporcu.SelectedValue = secili.SporcuId;
-            cmbAntrenor.SelectedValue = secili.AntrenorId;
-            // WinForms SelectedValue ile null arayamaz. Programsız satırın kendi seçim öğesi var.
-            cmbProgram.SelectedItem = cmbProgram.Items.Cast<SecimOgesi>()
-                .FirstOrDefault(p => p.Id == secili.ProgramId);
-            btnGuncelle.Enabled = secili.Durum == "Planlandi";
-            cmbTur.SelectedItem = secili.Tur;
-            dtpTarih.Value = secili.Tarih;
-            dtpBaslangic.Value = DateTime.Today.Add(secili.BaslangicSaati);
-            dtpBitis.Value = DateTime.Today.Add(secili.BitisSaati);
-            cmbDurum.SelectedItem = secili.Durum;
-        }
+        if (cmbFiltreSporcu.Items.Count > 0) cmbFiltreSporcu.SelectedIndex = 0;
+        dtpFiltreTarih.Value = DateTime.Today;
+        dtpFiltreTarih.Checked = false;
     }
 
-    private void OturumSeciminiTemizle()
+    private void ListeyiYenile(string mesaj)
     {
-        _seciliOturumId = null;
-        btnGuncelle.Enabled = false;
-        if (cmbSporcu.Items.Count > 0) cmbSporcu.SelectedIndex = 0;
-        if (cmbAntrenor.Items.Count > 0) cmbAntrenor.SelectedIndex = 0;
-        if (cmbProgram.Items.Count > 0) cmbProgram.SelectedIndex = 0;
+        _yukleniyor = true;
+        try
+        {
+            int? sporcuId = (cmbFiltreSporcu.SelectedItem as SecimOgesi)?.Id;
+            DateTime? tarih = dtpFiltreTarih.Checked ? dtpFiltreTarih.Value.Date : null;
+            var oturumlar = _service.Filtrele(sporcuId, tarih);
+            dgvOturumlar.DataSource = oturumlar;
+            YeniOturum();
+            lblSayac.Text = $"{oturumlar.Count} oturum";
+            if (oturumlar.Count == 0 && (tarih.HasValue || sporcuId.HasValue))
+                mesaj = "Filtreye uygun oturum yok. Tüm kayıtlar için “Tümünü göster” düğmesini kullan.";
+            Bildir(lblMesaj, mesaj);
+        }
+        catch (Exception hata) { YuklemeHatasi(hata); }
+        finally { _yukleniyor = false; }
+    }
+
+    private void YuklemeHatasi(Exception hata)
+    {
+        dgvOturumlar.DataSource = null;
+        YeniOturum();
+        alanlar.Enabled = btnKaydet.Enabled = false;
+        lblSayac.Text = "Liste alınamadı";
+        Bildir(lblMesaj, "Liste yenilenemedi. " + HataMesaji.Acikla(hata), true);
+    }
+
+    private void YeniOturum()
+    {
+        _seciliOturum = null;
+        dgvOturumlar.CurrentCell = null;
+        dgvOturumlar.ClearSelection();
+        lblBaslik.Text = "Yeni oturum";
+        btnKaydet.Text = "Oturum planla";
+        btnTamamla.Visible = btnIptal.Visible = false;
+        btnKaydet.Visible = btnKaydet.Enabled = alanlar.Enabled = true;
+        foreach (var kutu in new[] { cmbSporcu, cmbAntrenor, cmbProgram })
+        {
+            if (kutu.Items.Count > 0) SecenegiGoster(kutu, null, "");
+        }
         cmbTur.SelectedIndex = 0;
-        cmbDurum.SelectedIndex = 0;
         dtpTarih.Value = DateTime.Today;
         dtpBaslangic.Value = DateTime.Today.AddHours(10);
         dtpBitis.Value = DateTime.Today.AddHours(11);
     }
 
-    private void FormuSifirla()
+    // Pasif kaydı yalnızca bağlı olduğu eski oturumda göster.
+    private static void SecenegiGoster(ComboBox kutu, int? id, string ad)
     {
-        OturumSeciminiTemizle();
-        VerileriYukle();
+        var secenekler = kutu.Items.Cast<SecimOgesi>().Where(x => !x.Pasif).ToList();
+        int sira = secenekler.FindIndex(x => x.Id == id);
+        if (sira < 0)
+        {
+            sira = secenekler.Count;
+            secenekler.Add(new SecimOgesi(id, ad + " (pasif)", true));
+        }
+        if (sira == kutu.Items.Count || kutu.Items.Cast<SecimOgesi>().Any(x => x.Pasif))
+            kutu.DataSource = secenekler;
+        kutu.SelectedIndex = sira;
+    }
+
+    private void OturumSecildi()
+    {
+        if (_yukleniyor || dgvOturumlar.CurrentRow?.DataBoundItem is not AntrenmanOturumu secili) return;
+        if (_seciliOturum == secili) return;
+        _seciliOturum = secili;
+        lblBaslik.Text = $"Oturum #{secili.Id}   •   {DurumAdi(secili.Durum)}";
+        SecenegiGoster(cmbSporcu, secili.SporcuId, secili.SporcuAdi);
+        SecenegiGoster(cmbAntrenor, secili.AntrenorId, secili.AntrenorAdi);
+        SecenegiGoster(cmbProgram, secili.ProgramId, secili.ProgramAdi);
+        cmbTur.SelectedItem = secili.Tur;
+        dtpTarih.Value = secili.Tarih;
+        dtpBaslangic.Value = DateTime.Today.Add(secili.BaslangicSaati);
+        dtpBitis.Value = DateTime.Today.Add(secili.BitisSaati);
+        bool planli = secili.Durum == "Planlandi";
+        alanlar.Enabled = btnKaydet.Visible = btnTamamla.Visible = btnIptal.Visible = planli;
+        btnKaydet.Text = "Oturumu güncelle";
+        Bildir(lblMesaj, planli
+            ? "Seçili planı düzenleyebilir, tamamlayabilir veya iptal edebilirsin. Yeni oturum için “Temizle / Yenile”yi kullan."
+            : "Bu oturum kapalı. Değişiklik yapılamaz. Yeni oturum için “Temizle / Yenile”yi kullan.");
+    }
+
+    private AntrenmanOturumu FormdanOturumOlustur()
+    {
+        if (cmbProgram.SelectedItem is not SecimOgesi { Pasif: false } program)
+            throw new InvalidOperationException("Geçerli bir program veya Programsız seçeneğini seç.");
+        return new AntrenmanOturumu
+        {
+            Id = _seciliOturum?.Id ?? 0,
+            SporcuId = (cmbSporcu.SelectedItem as SecimOgesi)?.Id ?? 0,
+            AntrenorId = (cmbAntrenor.SelectedItem as SecimOgesi)?.Id ?? 0,
+            ProgramId = program.Id,
+            Tur = cmbTur.Text,
+            Tarih = dtpTarih.Value.Date,
+            BaslangicSaati = new TimeSpan(dtpBaslangic.Value.Hour, dtpBaslangic.Value.Minute, 0),
+            BitisSaati = new TimeSpan(dtpBitis.Value.Hour, dtpBitis.Value.Minute, 0),
+            Durum = "Planlandi"
+        };
+    }
+
+    private void Kaydet()
+    {
+        try
+        {
+            var oturum = FormdanOturumOlustur();
+            if (_seciliOturum == null) _service.Ekle(oturum);
+            else
+            {
+                if (dgvOturumlar.CurrentRow?.DataBoundItem != _seciliOturum)
+                    throw new InvalidOperationException("Güncellenecek oturumu tekrar seç.");
+                _service.Guncelle(oturum);
+            }
+            string sonuc = _seciliOturum == null ? "planlandı" : "güncellendi";
+            FiltreleriTemizle();
+            ListeyiYenile($"{cmbSporcu.Text} için {oturum.Tarih:dd.MM.yyyy} saat {dtpBaslangic.Text} oturumu {sonuc}.");
+        }
+        catch (Exception hata) { Bildir(lblMesaj, HataMesaji.Acikla(hata), true); }
+    }
+
+    private void OturumuKapat(bool iptal)
+    {
+        var oturum = _seciliOturum;
+        if (oturum == null || oturum.Durum != "Planlandi" || dgvOturumlar.CurrentRow?.DataBoundItem != oturum) return;
+        string soru = iptal ? "iptal edilsin mi" : "tamamlansın mı";
+        if (!Onayla(this, $"{oturum.SporcuAdi} • {oturum.Tarih:dd.MM.yyyy} {oturum.BaslangicSaati:hh\\:mm}\n" +
+            $"Kayıtlı oturum {soru}? Bu işlem geri alınamaz.\nKaydedilmemiş düzenlemeler uygulanmaz.")) return;
+        try
+        {
+            if (iptal) _service.IptalEt(oturum.Id);
+            else _service.Tamamla(oturum.Id);
+            ListeyiYenile(iptal ? $"Oturum #{oturum.Id} iptal edildi." : $"Oturum #{oturum.Id} tamamlandı.");
+        }
+        catch (Exception hata) { Bildir(lblMesaj, HataMesaji.Acikla(hata), true); }
     }
 }
