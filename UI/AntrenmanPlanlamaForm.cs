@@ -19,6 +19,12 @@ public partial class AntrenmanPlanlamaForm : Form
     private Button btnPlanla = null!;
     private Button btnGuncelle = null!;
     private Button btnTemizle = null!;
+
+    private ComboBox cmbFiltreSporcu = null!;
+    private DateTimePicker dtpFiltreTarih = null!;
+    private Button btnFiltrele = null!;
+    private Button btnFiltreTemizle = null!;
+
     private DataGridView dgvOturumlar = null!;
 
     private sealed class SecimOgesi
@@ -39,7 +45,7 @@ public partial class AntrenmanPlanlamaForm : Form
         Controls.Clear();
 
         Text = "Antrenman Oturumu Planlama";
-        Size = new Size(1050, 620);
+        Size = new Size(1050, 665);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(245, 247, 250);
         Font = new Font("Segoe UI", 9.5F);
@@ -163,9 +169,68 @@ public partial class AntrenmanPlanlamaForm : Form
         btnTemizle.Click += (_, _) => FormuSifirla();
         grpForm.Controls.Add(btnTemizle);
 
+        // Filtreleme Paneli
+        var pnlFiltre = new Panel
+        {
+            Location = new Point(16, 262),
+            Size = new Size(1000, 44),
+            BackColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        pnlFiltre.Controls.Add(new Label { Text = "Sporcu Filtre:", Location = new Point(14, 12), AutoSize = true });
+        cmbFiltreSporcu = new ComboBox
+        {
+            Location = new Point(108, 8),
+            Width = 210,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        pnlFiltre.Controls.Add(cmbFiltreSporcu);
+
+        pnlFiltre.Controls.Add(new Label { Text = "Tarih Filtre:", Location = new Point(340, 12), AutoSize = true });
+        dtpFiltreTarih = new DateTimePicker
+        {
+            Location = new Point(420, 8),
+            Width = 145,
+            Format = DateTimePickerFormat.Short,
+            ShowCheckBox = true,
+            Checked = false
+        };
+        pnlFiltre.Controls.Add(dtpFiltreTarih);
+
+        btnFiltrele = new Button
+        {
+            Text = "Filtrele",
+            Location = new Point(580, 6),
+            Size = new Size(110, 30),
+            BackColor = Color.FromArgb(24, 48, 89),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+        btnFiltrele.Click += (_, _) => ListeyiYenile();
+        pnlFiltre.Controls.Add(btnFiltrele);
+
+        btnFiltreTemizle = new Button
+        {
+            Text = "Tümünü Göster",
+            Location = new Point(700, 6),
+            Size = new Size(125, 30),
+            BackColor = Color.FromArgb(108, 117, 125),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+        btnFiltreTemizle.Click += (_, _) =>
+        {
+            if (cmbFiltreSporcu.Items.Count > 0)
+                cmbFiltreSporcu.SelectedIndex = 0;
+            dtpFiltreTarih.Checked = false;
+            ListeyiYenile();
+        };
+        pnlFiltre.Controls.Add(btnFiltreTemizle);
+
         dgvOturumlar = new DataGridView
         {
-            Location = new Point(16, 268),
+            Location = new Point(16, 314),
             Size = new Size(1000, 295),
             ReadOnly = true,
             AllowUserToAddRows = false,
@@ -180,6 +245,7 @@ public partial class AntrenmanPlanlamaForm : Form
 
         Controls.Add(pnlUst);
         Controls.Add(grpForm);
+        Controls.Add(pnlFiltre);
         Controls.Add(dgvOturumlar);
     }
 
@@ -192,12 +258,22 @@ public partial class AntrenmanPlanlamaForm : Form
     {
         try
         {
-            var sporcular = _service.AktifSporculariGetir()
+            var aktifSporcular = _service.AktifSporculariGetir();
+            var sporcular = aktifSporcular
                 .Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value })
                 .ToList();
             cmbSporcu.DataSource = sporcular;
             cmbSporcu.DisplayMember = nameof(SecimOgesi.Ad);
             cmbSporcu.ValueMember = nameof(SecimOgesi.Id);
+
+            var filtreSporcular = new List<SecimOgesi>
+            {
+                new() { Id = null, Ad = "Tüm Sporcular" }
+            };
+            filtreSporcular.AddRange(aktifSporcular.Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value }));
+            cmbFiltreSporcu.DataSource = filtreSporcular;
+            cmbFiltreSporcu.DisplayMember = nameof(SecimOgesi.Ad);
+            cmbFiltreSporcu.ValueMember = nameof(SecimOgesi.Id);
 
             var antrenorler = _service.AktifAntrenorleriGetir()
                 .Select(x => new SecimOgesi { Id = x.Key, Ad = x.Value })
@@ -217,29 +293,40 @@ public partial class AntrenmanPlanlamaForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Veriler yüklenirken hata oluştu:\n" + ex.Message, "Bağlantı / Veri Hatası",
+            MessageBox.Show(HataMesaji.Acikla(ex), "Bağlantı / Veri Hatası",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
     private void ListeyiYenile()
     {
-        var oturumlar = _service.Listele();
-        dgvOturumlar.DataSource = oturumlar;
+        try
+        {
+            int? filtreSporcuId = (cmbFiltreSporcu.SelectedItem as SecimOgesi)?.Id;
+            DateTime? filtreTarih = dtpFiltreTarih.Checked ? dtpFiltreTarih.Value.Date : null;
 
-        if (dgvOturumlar.Columns["SporcuId"] != null) dgvOturumlar.Columns["SporcuId"]!.Visible = false;
-        if (dgvOturumlar.Columns["AntrenorId"] != null) dgvOturumlar.Columns["AntrenorId"]!.Visible = false;
-        if (dgvOturumlar.Columns["ProgramId"] != null) dgvOturumlar.Columns["ProgramId"]!.Visible = false;
+            var oturumlar = _service.Filtrele(filtreSporcuId, filtreTarih);
+            dgvOturumlar.DataSource = oturumlar;
 
-        if (dgvOturumlar.Columns["Id"] != null) dgvOturumlar.Columns["Id"]!.HeaderText = "No";
-        if (dgvOturumlar.Columns["SporcuAdi"] != null) dgvOturumlar.Columns["SporcuAdi"]!.HeaderText = "Sporcu";
-        if (dgvOturumlar.Columns["AntrenorAdi"] != null) dgvOturumlar.Columns["AntrenorAdi"]!.HeaderText = "Antrenör";
-        if (dgvOturumlar.Columns["ProgramAdi"] != null) dgvOturumlar.Columns["ProgramAdi"]!.HeaderText = "Program";
-        if (dgvOturumlar.Columns["Tur"] != null) dgvOturumlar.Columns["Tur"]!.HeaderText = "Tür";
-        if (dgvOturumlar.Columns["Tarih"] != null) dgvOturumlar.Columns["Tarih"]!.HeaderText = "Tarih";
-        if (dgvOturumlar.Columns["BaslangicSaati"] != null) dgvOturumlar.Columns["BaslangicSaati"]!.HeaderText = "Başlangıç";
-        if (dgvOturumlar.Columns["BitisSaati"] != null) dgvOturumlar.Columns["BitisSaati"]!.HeaderText = "Bitiş";
-        if (dgvOturumlar.Columns["Durum"] != null) dgvOturumlar.Columns["Durum"]!.HeaderText = "Durum";
+            if (dgvOturumlar.Columns["SporcuId"] != null) dgvOturumlar.Columns["SporcuId"]!.Visible = false;
+            if (dgvOturumlar.Columns["AntrenorId"] != null) dgvOturumlar.Columns["AntrenorId"]!.Visible = false;
+            if (dgvOturumlar.Columns["ProgramId"] != null) dgvOturumlar.Columns["ProgramId"]!.Visible = false;
+
+            if (dgvOturumlar.Columns["Id"] != null) dgvOturumlar.Columns["Id"]!.HeaderText = "No";
+            if (dgvOturumlar.Columns["SporcuAdi"] != null) dgvOturumlar.Columns["SporcuAdi"]!.HeaderText = "Sporcu";
+            if (dgvOturumlar.Columns["AntrenorAdi"] != null) dgvOturumlar.Columns["AntrenorAdi"]!.HeaderText = "Antrenör";
+            if (dgvOturumlar.Columns["ProgramAdi"] != null) dgvOturumlar.Columns["ProgramAdi"]!.HeaderText = "Program";
+            if (dgvOturumlar.Columns["Tur"] != null) dgvOturumlar.Columns["Tur"]!.HeaderText = "Tür";
+            if (dgvOturumlar.Columns["Tarih"] != null) dgvOturumlar.Columns["Tarih"]!.HeaderText = "Tarih";
+            if (dgvOturumlar.Columns["BaslangicSaati"] != null) dgvOturumlar.Columns["BaslangicSaati"]!.HeaderText = "Başlangıç";
+            if (dgvOturumlar.Columns["BitisSaati"] != null) dgvOturumlar.Columns["BitisSaati"]!.HeaderText = "Bitiş";
+            if (dgvOturumlar.Columns["Durum"] != null) dgvOturumlar.Columns["Durum"]!.HeaderText = "Durum";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(HataMesaji.Acikla(ex), "Listeleme Uyarısı",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private AntrenmanOturumu FormdanOturumOlustur()
@@ -274,7 +361,7 @@ public partial class AntrenmanPlanlamaForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Planlama Uyarısı",
+            MessageBox.Show(HataMesaji.Acikla(ex), "Planlama Uyarısı",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -298,7 +385,7 @@ public partial class AntrenmanPlanlamaForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Güncelleme Uyarısı",
+            MessageBox.Show(HataMesaji.Acikla(ex), "Güncelleme Uyarısı",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }

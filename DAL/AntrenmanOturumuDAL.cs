@@ -85,6 +85,11 @@ public class AntrenmanOturumuDAL : IVeriErisim<AntrenmanOturumu>
 
     public void Guncelle(AntrenmanOturumu nesne)
     {
+        PlanliGuncelle(nesne);
+    }
+
+    public bool PlanliGuncelle(AntrenmanOturumu nesne)
+    {
         using var db = DbHelper.BaglantiOlustur();
         db.Open();
 
@@ -98,7 +103,7 @@ public class AntrenmanOturumuDAL : IVeriErisim<AntrenmanOturumu>
                 baslangic_saati = @baslangic_saati,
                 bitis_saati = @bitis_saati,
                 durum = @durum
-            WHERE id = @id;";
+            WHERE id = @id AND durum = 'Planlandi';";
 
         using var cmd = new MySqlCommand(sql, db);
         cmd.Parameters.AddWithValue("@id", nesne.Id);
@@ -111,7 +116,39 @@ public class AntrenmanOturumuDAL : IVeriErisim<AntrenmanOturumu>
         cmd.Parameters.AddWithValue("@bitis_saati", nesne.BitisSaati);
         cmd.Parameters.AddWithValue("@durum", nesne.Durum);
 
-        cmd.ExecuteNonQuery();
+        return cmd.ExecuteNonQuery() > 0;
+    }
+
+    public bool Tamamla(int id)
+    {
+        using var db = DbHelper.BaglantiOlustur();
+        db.Open();
+
+        const string sql = @"
+            UPDATE antrenman_oturumlari
+            SET durum = 'Tamamlandi'
+            WHERE id = @id AND durum = 'Planlandi';";
+
+        using var cmd = new MySqlCommand(sql, db);
+        cmd.Parameters.AddWithValue("@id", id);
+
+        return cmd.ExecuteNonQuery() > 0;
+    }
+
+    public bool IptalEt(int id)
+    {
+        using var db = DbHelper.BaglantiOlustur();
+        db.Open();
+
+        const string sql = @"
+            UPDATE antrenman_oturumlari
+            SET durum = 'Iptal'
+            WHERE id = @id AND durum = 'Planlandi';";
+
+        using var cmd = new MySqlCommand(sql, db);
+        cmd.Parameters.AddWithValue("@id", id);
+
+        return cmd.ExecuteNonQuery() > 0;
     }
 
     public bool SporcuCakismasiVarMi(int sporcuId, DateTime tarih, TimeSpan baslangic, TimeSpan bitis, int? haricId = null)

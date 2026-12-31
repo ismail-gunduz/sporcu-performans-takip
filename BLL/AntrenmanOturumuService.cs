@@ -6,10 +6,24 @@ namespace SporcuTakip.BLL;
 public class AntrenmanOturumuService
 {
     private readonly AntrenmanOturumuDAL _dal = new();
+    private readonly AntrenmanProgramiService _programService = new();
 
     public List<AntrenmanOturumu> Listele()
     {
         return _dal.Listele();
+    }
+
+    public List<AntrenmanOturumu> Filtrele(int? sporcuId, DateTime? tarih)
+    {
+        var liste = _dal.Listele();
+
+        if (sporcuId.HasValue && sporcuId.Value > 0)
+            liste = liste.Where(x => x.SporcuId == sporcuId.Value).ToList();
+
+        if (tarih.HasValue)
+            liste = liste.Where(x => x.Tarih.Date == tarih.Value.Date).ToList();
+
+        return liste;
     }
 
     public AntrenmanOturumu? IdIleGetir(int id)
@@ -41,18 +55,68 @@ public class AntrenmanOturumuService
             ?? throw new InvalidOperationException("Seçilen antrenman oturumu bulunamadı.");
 
         if (mevcut.Durum != "Planlandi")
-            throw new InvalidOperationException("Yalnızca 'Planlandi' durumundaki oturumlar değiştirilebilir.");
+            throw new InvalidOperationException($"Bu oturum '{mevcut.Durum}' durumunda olduğu için değiştirilemez.");
 
-        if (oturum.Durum != "Iptal")
+        bool islemBasarili;
+
+        if (oturum.Durum == "Iptal")
         {
-            OturumDogrula(oturum, haricId: oturum.Id);
+            TemelAlanlariDogrula(oturum);
+            islemBasarili = _dal.IptalEt(oturum.Id);
+        }
+        else if (oturum.Durum == "Tamamlandi")
+        {
+            TemelAlanlariDogrula(oturum);
+            islemBasarili = _dal.Tamamla(oturum.Id);
         }
         else
         {
-            TemelAlanlariDogrula(oturum);
+            OturumDogrula(oturum, haricId: oturum.Id);
+            islemBasarili = _dal.PlanliGuncelle(oturum);
         }
 
-        _dal.Guncelle(oturum);
+        if (!islemBasarili)
+            GuncelDurumuTekrarOkuVeHataFirlat(oturum.Id);
+    }
+
+    public void Tamamla(int id)
+    {
+        if (id <= 0)
+            throw new InvalidOperationException("Geçerli bir oturum seçilmelidir.");
+
+        var mevcut = _dal.IdIleGetir(id)
+            ?? throw new InvalidOperationException("Seçilen antrenman oturumu bulunamadı.");
+
+        if (mevcut.Durum != "Planlandi")
+            throw new InvalidOperationException($"Bu oturum '{mevcut.Durum}' durumunda olduğu için tamamlanamaz.");
+
+        if (!_dal.Tamamla(id))
+            GuncelDurumuTekrarOkuVeHataFirlat(id);
+    }
+
+    public void IptalEt(int id)
+    {
+        if (id <= 0)
+            throw new InvalidOperationException("Geçerli bir oturum seçilmelidir.");
+
+        var mevcut = _dal.IdIleGetir(id)
+            ?? throw new InvalidOperationException("Seçilen antrenman oturumu bulunamadı.");
+
+        if (mevcut.Durum != "Planlandi")
+            throw new InvalidOperationException($"Bu oturum '{mevcut.Durum}' durumunda olduğu için iptal edilemez.");
+
+        if (!_dal.IptalEt(id))
+            GuncelDurumuTekrarOkuVeHataFirlat(id);
+    }
+
+    private void GuncelDurumuTekrarOkuVeHataFirlat(int id)
+    {
+        var guncelKayit = _dal.IdIleGetir(id);
+        if (guncelKayit == null)
+            throw new InvalidOperationException("Oturum kaydı bulunamadı.");
+
+        throw new InvalidOperationException(
+            $"Bu oturum şu anda '{guncelKayit.Durum}' durumunda olduğu için işlem gerçekleştirilemedi.");
     }
 
     public List<KeyValuePair<int, string>> AktifSporculariGetir() => _dal.AktifSporculariGetir();
@@ -70,6 +134,21 @@ public class AntrenmanOturumuService
 
         if (!_dal.AntrenorAktifMi(oturum.AntrenorId))
             throw new InvalidOperationException("Pasif antrenöre oturum atanamaz.");
+
+        if (oturum.ProgramId.HasValue)
+        {
+            var program = _programService.Listele()
+                .FirstOrDefault(p => p.Id == oturum.ProgramId.Value);
+
+            if (program == null || !program.AktifMi)
+                throw new InvalidOperationException("Seçilen antrenman programı bulunamadı veya pasif durumda. Lütfen geçerli bir program seçin.");
+
+            if (program.SporcuId != oturum.SporcuId)
+                throw new InvalidOperationException("Seçilen program bu sporcuya ait değil.");
+
+            if (program.AntrenorId != oturum.AntrenorId)
+                throw new InvalidOperationException("Seçilen program bu antrenöre ait değil.");
+        }
 
         if (_dal.SporcuCakismasiVarMi(oturum.SporcuId, oturum.Tarih, oturum.BaslangicSaati, oturum.BitisSaati, haricId))
             throw new InvalidOperationException("Seçilen sporcunun bu tarih ve saat aralığında çakışan başka bir oturumu var.");
