@@ -18,26 +18,36 @@ public class AntrenorDAL : IVeriErisim<Antrenor>
         cmd.ExecuteNonQuery();
     }
 
+    private const string Secim = "SELECT id, ad_soyad, uzmanlik_bransi, aktif_mi FROM antrenorler";
+
     public List<Antrenor> Listele()
     {
         var liste = new List<Antrenor>();
         using var conn = DbHelper.BaglantiOlustur();
-        using var cmd = new MySqlCommand(
-            "SELECT id, ad_soyad, uzmanlik_bransi, aktif_mi FROM antrenorler ORDER BY id DESC;", conn);
+        using var cmd = new MySqlCommand(Secim + " ORDER BY id DESC", conn);
         conn.Open();
         using var dr = cmd.ExecuteReader();
-        while (dr.Read())
-        {
-            liste.Add(new Antrenor
-            {
-                Id = dr.GetInt32("id"),
-                AdSoyad = dr.GetString("ad_soyad"),
-                UzmanlikBransi = dr.GetString("uzmanlik_bransi"),
-                AktifMi = dr.GetInt32("aktif_mi") == 1
-            });
-        }
+        while (dr.Read()) liste.Add(Oku(dr));
         return liste;
     }
+
+    public Antrenor? IdIleGetir(int id)
+    {
+        using var conn = DbHelper.BaglantiOlustur();
+        using var cmd = new MySqlCommand(Secim + " WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("@id", id);
+        conn.Open();
+        using var dr = cmd.ExecuteReader();
+        return dr.Read() ? Oku(dr) : null;
+    }
+
+    private static Antrenor Oku(MySqlDataReader dr) => new()
+    {
+        Id = dr.GetInt32("id"),
+        AdSoyad = dr.GetString("ad_soyad"),
+        UzmanlikBransi = dr.GetString("uzmanlik_bransi"),
+        AktifMi = dr.GetBoolean("aktif_mi")
+    };
 
     public void Guncelle(Antrenor nesne)
     {

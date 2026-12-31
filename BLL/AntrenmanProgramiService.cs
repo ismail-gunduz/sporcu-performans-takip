@@ -9,6 +9,7 @@ public class AntrenmanProgramiService
     private readonly AntrenorService _antrenorService = new();
 
     public List<AntrenmanProgrami> Listele() => _dal.Listele();
+    public AntrenmanProgrami? IdIleGetir(int id) => id > 0 ? _dal.IdIleGetir(id) : null;
 
     public void Ekle(AntrenmanProgrami program)
     {
@@ -23,8 +24,10 @@ public class AntrenmanProgramiService
     {
         if (program.Id <= 0) throw new ArgumentException("Gecersiz program.");
         Dogrula(program);
-        if (program.AktifMi && !_antrenorService.AktifMi(program.AntrenorId))
-            throw new InvalidOperationException("Pasif antrenorle aktif program guncellenemez.");
+        var mevcut = IdIleGetir(program.Id) ?? throw new InvalidOperationException("Program bulunamadı.");
+        program.AktifMi = mevcut.AktifMi;
+        if ((mevcut.AktifMi || mevcut.AntrenorId != program.AntrenorId) && !_antrenorService.AktifMi(program.AntrenorId))
+            throw new InvalidOperationException("Pasif veya bulunamayan antrenöre program atanamaz.");
         _dal.Guncelle(program);
     }
 
@@ -32,7 +35,7 @@ public class AntrenmanProgramiService
 
     public (bool Bulundu, bool AktifMi, int SporcuId, int AntrenorId) ProgramBilgisiGetir(int programId)
     {
-        var p = _dal.Listele().FirstOrDefault(x => x.Id == programId);
+        var p = IdIleGetir(programId);
         if (p == null) return (false, false, 0, 0);
         return (true, p.AktifMi, p.SporcuId, p.AntrenorId);
     }
@@ -41,6 +44,8 @@ public class AntrenmanProgramiService
     {
         if (string.IsNullOrWhiteSpace(program.ProgramAdi))
             throw new ArgumentException("Program adi zorunludur.");
+        if (string.IsNullOrWhiteSpace(program.Hedef))
+            throw new ArgumentException("Program hedefi zorunludur.");
         if (program.SporcuId <= 0 || program.AntrenorId <= 0)
             throw new ArgumentException("Sporcu ve antrenor secilmelidir.");
     }

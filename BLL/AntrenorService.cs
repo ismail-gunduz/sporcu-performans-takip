@@ -16,28 +16,30 @@ public class AntrenorService
             .ToList();
     }
 
-    public void Ekle(Antrenor antrenor)
+    public Antrenor? IdIleGetir(int id) => id > 0 ? _dal.IdIleGetir(id) : null;
+
+    private static void Dogrula(Antrenor antrenor)
     {
         if (string.IsNullOrWhiteSpace(antrenor.AdSoyad))
-            throw new ArgumentException("Antrenor adi soyadi zorunludur.");
+            throw new ArgumentException("Antrenörün adı ve soyadı zorunludur.");
         if (string.IsNullOrWhiteSpace(antrenor.UzmanlikBransi))
-            throw new ArgumentException("Uzmanlik bransi zorunludur.");
+            throw new ArgumentException("Uzmanlık branşı zorunludur.");
+    }
+
+    public void Ekle(Antrenor antrenor)
+    {
+        Dogrula(antrenor);
         _dal.Ekle(antrenor);
     }
 
     public void Guncelle(Antrenor antrenor)
     {
         if (antrenor.Id <= 0) throw new ArgumentException("Gecersiz antrenor.");
-        if (string.IsNullOrWhiteSpace(antrenor.AdSoyad))
-            throw new ArgumentException("Antrenor adi soyadi zorunludur.");
+        Dogrula(antrenor);
         _dal.Guncelle(antrenor);
     }
 
     public void PasifeAl(int id) => _dal.PasifeAl(id);
 
-    public bool AktifMi(int antrenorId)
-    {
-        var kayit = _dal.Listele().FirstOrDefault(x => x.Id == antrenorId);
-        return kayit != null && kayit.AktifMi;
-    }
+    public bool AktifMi(int antrenorId) => IdIleGetir(antrenorId)?.AktifMi == true;
 }

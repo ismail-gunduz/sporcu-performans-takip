@@ -1,4 +1,4 @@
-using SporcuTakip.BLL;
+﻿using SporcuTakip.BLL;
 using SporcuTakip.Entities;
 
 namespace SporcuTakip.UI;
@@ -49,7 +49,11 @@ public partial class AntrenorProgramForm : Form
         btnAntEkle.Click += (_, _) => AntrenorEkle();
         btnAntGuncelle.Click += (_, _) => AntrenorGuncelle();
         btnAntPasif.Click += (_, _) => AntrenorPasifeAl();
-        btnAra.Click += (_, _) => AntrenorListele(_txtAraBrans.Text);
+        btnAra.Click += (_, _) =>
+        {
+            try { AntrenorListele(_txtAraBrans.Text); }
+            catch (Exception ex) { MessageBox.Show(HataMesaji.Acikla(ex), "Arama"); }
+        };
         btnYenile.Click += (_, _) => VerileriYukle();
 
         pnlAntrenorTop.Controls.AddRange(new Control[]
@@ -57,7 +61,7 @@ public partial class AntrenorProgramForm : Form
             _txtAdSoyad, _txtBrans, _chkAktif, btnAntEkle, btnAntGuncelle, btnAntPasif, _txtAraBrans, btnAra, btnYenile
         });
 
-        _dgvAntrenor.SelectionChanged += (_, _) => AntrenorSecildi();
+        _dgvAntrenor.CurrentCellChanged += (_, _) => AntrenorSecildi();
         split.Panel1.Controls.Add(_dgvAntrenor);
         split.Panel1.Controls.Add(pnlAntrenorTop);
 
@@ -75,7 +79,7 @@ public partial class AntrenorProgramForm : Form
             _txtProgramAdi, _txtHedef, _cmbSporcu, _cmbAntrenor, btnPrgEkle, btnPrgGuncelle, btnPrgPasif
         });
 
-        _dgvProgram.SelectionChanged += (_, _) => ProgramSecildi();
+        _dgvProgram.CurrentCellChanged += (_, _) => ProgramSecildi();
         split.Panel2.Controls.Add(_dgvProgram);
         split.Panel2.Controls.Add(pnlProgramTop);
     }
@@ -85,43 +89,60 @@ public partial class AntrenorProgramForm : Form
         try
         {
             AntrenorListele();
-            ProgramListele();
             CombosDoldur();
+            ProgramListele();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Uyari", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Uyari", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
     private void AntrenorListele(string? brans = null)
     {
         _dgvAntrenor.DataSource = _antrenorService.Listele(brans);
+        AntrenorSecildi();
     }
 
     private void ProgramListele()
     {
-        _dgvProgram.DataSource = _programService.Listele();
+        var oncekiId = _seciliProgramId;
+        var programlar = _programService.Listele();
+        _dgvProgram.DataSource = programlar;
+        int sira = programlar.FindIndex(p => p.Id == oncekiId);
+        if (sira >= 0) _dgvProgram.CurrentCell = _dgvProgram.Rows[sira].Cells[0];
+        ProgramSecildi();
     }
 
     private void CombosDoldur()
     {
+        var sporcuId = _cmbSporcu.SelectedValue;
+        var antrenorId = _cmbAntrenor.SelectedValue;
         var sporcular = _sporcuService.Listele();
+        var antrenorler = _antrenorService.Listele();
         _cmbSporcu.DataSource = null;
         _cmbSporcu.DataSource = sporcular;
         _cmbSporcu.DisplayMember = "AdSoyad";
         _cmbSporcu.ValueMember = "Id";
 
-        var antrenorler = _antrenorService.Listele();
         _cmbAntrenor.DataSource = null;
         _cmbAntrenor.DataSource = antrenorler;
         _cmbAntrenor.DisplayMember = "AdSoyad";
         _cmbAntrenor.ValueMember = "Id";
+        if (sporcuId is int) _cmbSporcu.SelectedValue = sporcuId;
+        if (antrenorId is int) _cmbAntrenor.SelectedValue = antrenorId;
     }
 
     private void AntrenorSecildi()
     {
-        if (_dgvAntrenor.CurrentRow?.DataBoundItem is not Antrenor a) return;
+        if (_dgvAntrenor.CurrentRow?.DataBoundItem is not Antrenor a)
+        {
+            _seciliAntrenorId = null;
+            _txtAdSoyad.Clear();
+            _txtBrans.Clear();
+            _chkAktif.Checked = true;
+            return;
+        }
         _seciliAntrenorId = a.Id;
         _txtAdSoyad.Text = a.AdSoyad;
         _txtBrans.Text = a.UzmanlikBransi;
@@ -130,7 +151,13 @@ public partial class AntrenorProgramForm : Form
 
     private void ProgramSecildi()
     {
-        if (_dgvProgram.CurrentRow?.DataBoundItem is not AntrenmanProgrami p) return;
+        if (_dgvProgram.CurrentRow?.DataBoundItem is not AntrenmanProgrami p)
+        {
+            _seciliProgramId = null;
+            _txtProgramAdi.Clear();
+            _txtHedef.Clear();
+            return;
+        }
         _seciliProgramId = p.Id;
         _txtProgramAdi.Text = p.ProgramAdi;
         _txtHedef.Text = p.Hedef;
@@ -154,7 +181,7 @@ public partial class AntrenorProgramForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -176,7 +203,7 @@ public partial class AntrenorProgramForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -192,7 +219,7 @@ public partial class AntrenorProgramForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -212,7 +239,7 @@ public partial class AntrenorProgramForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -227,15 +254,14 @@ public partial class AntrenorProgramForm : Form
                 ProgramAdi = _txtProgramAdi.Text.Trim(),
                 Hedef = _txtHedef.Text.Trim(),
                 SporcuId = _cmbSporcu.SelectedValue is int sId ? sId : 0,
-                AntrenorId = _cmbAntrenor.SelectedValue is int aId ? aId : 0,
-                AktifMi = true
+                AntrenorId = _cmbAntrenor.SelectedValue is int aId ? aId : 0
             });
             ProgramListele();
             MessageBox.Show("Program guncellendi.", "Bilgi");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -250,7 +276,7 @@ public partial class AntrenorProgramForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(HataMesaji.Acikla(ex), "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }
