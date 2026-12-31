@@ -39,8 +39,6 @@ partial class AntrenorProgramForm
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = Color.FromArgb(242, 246, 250);
         ClientSize = new Size(940, 530);
-        Controls.Add(lblBaslik);
-        Controls.Add(lblBilgi);
         MinimumSize = new Size(956, 569);
         Name = "AntrenorProgramForm";
         StartPosition = FormStartPosition.CenterParent;
