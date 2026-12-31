@@ -137,8 +137,7 @@ public class AntrenmanOturumuService
 
         if (oturum.ProgramId.HasValue)
         {
-            var program = _programService.Listele()
-                .FirstOrDefault(p => p.Id == oturum.ProgramId.Value);
+            var program = _programService.IdIleGetir(oturum.ProgramId.Value);
 
             if (program == null || !program.AktifMi)
                 throw new InvalidOperationException("Seçilen antrenman programı bulunamadı veya pasif durumda. Lütfen geçerli bir program seçin.");

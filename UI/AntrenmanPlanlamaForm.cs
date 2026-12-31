@@ -147,6 +147,7 @@ public partial class AntrenmanPlanlamaForm : Form
         btnGuncelle = new Button
         {
             Text = "Oturumu Güncelle",
+            Enabled = false,
             Location = new Point(605, 115),
             Size = new Size(195, 36),
             BackColor = Color.FromArgb(24, 48, 89),
@@ -300,6 +301,8 @@ public partial class AntrenmanPlanlamaForm : Form
 
     private void ListeyiYenile()
     {
+        // Filtre değişince önceki satırın kimliğiyle güncelleme yapılmasın.
+        OturumSeciminiTemizle();
         try
         {
             int? filtreSporcuId = (cmbFiltreSporcu.SelectedItem as SecimOgesi)?.Id;
@@ -307,6 +310,8 @@ public partial class AntrenmanPlanlamaForm : Form
 
             var oturumlar = _service.Filtrele(filtreSporcuId, filtreTarih);
             dgvOturumlar.DataSource = oturumlar;
+            dgvOturumlar.CurrentCell = null;
+            dgvOturumlar.ClearSelection();
 
             if (dgvOturumlar.Columns["SporcuId"] != null) dgvOturumlar.Columns["SporcuId"]!.Visible = false;
             if (dgvOturumlar.Columns["AntrenorId"] != null) dgvOturumlar.Columns["AntrenorId"]!.Visible = false;
@@ -333,14 +338,15 @@ public partial class AntrenmanPlanlamaForm : Form
     {
         int sporcuId = (cmbSporcu.SelectedItem as SecimOgesi)?.Id ?? 0;
         int antrenorId = (cmbAntrenor.SelectedItem as SecimOgesi)?.Id ?? 0;
-        int? programId = (cmbProgram.SelectedItem as SecimOgesi)?.Id;
+        if (cmbProgram.SelectedItem is not SecimOgesi program)
+            throw new InvalidOperationException("Geçerli bir program veya Programsız seçeneğini seçin.");
 
         return new AntrenmanOturumu
         {
             Id = _seciliOturumId ?? 0,
             SporcuId = sporcuId,
             AntrenorId = antrenorId,
-            ProgramId = programId,
+            ProgramId = program.Id,
             Tur = cmbTur.SelectedItem?.ToString() ?? "Kardiyo",
             Tarih = dtpTarih.Value.Date,
             BaslangicSaati = new TimeSpan(dtpBaslangic.Value.Hour, dtpBaslangic.Value.Minute, 0),
@@ -370,7 +376,8 @@ public partial class AntrenmanPlanlamaForm : Form
     {
         try
         {
-            if (_seciliOturumId == null)
+            if (_seciliOturumId == null || dgvOturumlar.CurrentRow?.DataBoundItem is not AntrenmanOturumu satir
+                || satir.Id != _seciliOturumId)
             {
                 MessageBox.Show("Lütfen önce alttaki tablodan güncellenecek bir oturum seçin.", "Uyarı",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -399,7 +406,10 @@ public partial class AntrenmanPlanlamaForm : Form
             _seciliOturumId = secili.Id;
             cmbSporcu.SelectedValue = secili.SporcuId;
             cmbAntrenor.SelectedValue = secili.AntrenorId;
-            cmbProgram.SelectedValue = secili.ProgramId;
+            // WinForms SelectedValue ile null arayamaz. Programsız satırın kendi seçim öğesi var.
+            cmbProgram.SelectedItem = cmbProgram.Items.Cast<SecimOgesi>()
+                .FirstOrDefault(p => p.Id == secili.ProgramId);
+            btnGuncelle.Enabled = secili.Durum == "Planlandi";
             cmbTur.SelectedItem = secili.Tur;
             dtpTarih.Value = secili.Tarih;
             dtpBaslangic.Value = DateTime.Today.Add(secili.BaslangicSaati);
@@ -408,14 +418,23 @@ public partial class AntrenmanPlanlamaForm : Form
         }
     }
 
-    private void FormuSifirla()
+    private void OturumSeciminiTemizle()
     {
         _seciliOturumId = null;
+        btnGuncelle.Enabled = false;
+        if (cmbSporcu.Items.Count > 0) cmbSporcu.SelectedIndex = 0;
+        if (cmbAntrenor.Items.Count > 0) cmbAntrenor.SelectedIndex = 0;
+        if (cmbProgram.Items.Count > 0) cmbProgram.SelectedIndex = 0;
         cmbTur.SelectedIndex = 0;
         cmbDurum.SelectedIndex = 0;
         dtpTarih.Value = DateTime.Today;
         dtpBaslangic.Value = DateTime.Today.AddHours(10);
         dtpBitis.Value = DateTime.Today.AddHours(11);
+    }
+
+    private void FormuSifirla()
+    {
+        OturumSeciminiTemizle();
         VerileriYukle();
     }
 }
